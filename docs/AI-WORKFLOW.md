@@ -62,13 +62,13 @@ Roda depois do handoff, **no mesmo commit que o Codex revisa**, e pode correr em
   | App Android (UI, Room) | Instalar o debug e executar o cenário no aparelho, com `adb` para instalar, abrir e capturar tela | Aparelho **de teste** conectado por `adb` (`./gradlew :app:installDebug`; no A26, `adb install --no-streaming`). Não há emulador instalado nesta máquina |
   | Backend (`backend/`) | Chamadas HTTP aos endpoints, conferindo status, corpo e o que foi persistido | Ver "Backend local" abaixo |
   | Lab (`labs/backend/`) | Chamadas HTTP ou execução do fluxo do lab | `./gradlew -p labs/backend bootRun`, conforme `labs/backend/README.md` |
-  | Fluxo entre camadas | Ponta a ponta: ação no app, chamada ao backend e resultado nos dois lados. Só quando a etapa aprovada já integrar app e backend | App no aparelho de teste apontando para o backend local |
+  | Fluxo entre camadas | Ponta a ponta: ação no app, chamada ao backend e resultado nos dois lados. Só quando a etapa aprovada já integrar app e backend | Backend local e app debug no aparelho de teste, com `adb reverse tcp:8080 tcp:8080` para o `localhost:8080` do debug alcançar o backend |
 
 - **Backend local:** o repositório não tem compose para o banco do `backend/`. Suba um PostgreSQL descartável (a mesma versão dos testes), gere o jar e aponte as variáveis padrão do Spring descritas em `backend/README.md`; as migrações rodam ao subir. Ao terminar, `docker stop dengo-qa-db` apaga o banco, porque ele roda com `--rm`:
 
   ```bash
   docker run -d --rm --name dengo-qa-db -p 5434:5432 \
-    -e POSTGRES_DB=dengo -e POSTGRES_USER=dengo -e POSTGRES_PASSWORD=dengo postgres:17
+    -e POSTGRES_DB=dengo -e POSTGRES_USER=dengo -e POSTGRES_PASSWORD=dengo postgres:17.10
   ./gradlew -p backend bootJar
   SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5434/dengo \
   SPRING_DATASOURCE_USERNAME=dengo SPRING_DATASOURCE_PASSWORD=dengo \
