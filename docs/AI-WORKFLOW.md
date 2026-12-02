@@ -38,7 +38,7 @@ O implementador abre o PR e escreve o handoff na descrição, com o formato de `
   - **Bloqueante:** volta para o implementador corrigir.
   - **Sugestão:** fica registrada e não bloqueia o merge.
 - A rodada seguinte confere cada problema original contra o diff corrigido, não só o código novo.
-- **Máximo de 2 rodadas.** Se ainda houver bloqueante, Vinícius decide.
+- **Máximo de 5 rodadas.** Se ainda houver bloqueante, Vinícius decide.
 - Comentários de revisão ficam no PR, não em arquivos do repositório.
 - A skill `reviewing-implementation-against-spec` orienta a comparação com a spec.
 
@@ -53,14 +53,29 @@ Roda depois do handoff, **no mesmo commit que o Codex revisa**, e pode correr em
   cd ../dengo-app-qa && agy -p "<prompt de QA>" --sandbox
   ```
 
+  Na rodada seguinte, reaproveite a worktree com `git -C ../dengo-app-qa checkout --detach <novo commit>`.
+
 - **Método, conforme a superfície alterada:**
 
   | Superfície | Como validar | Ambiente |
   |---|---|---|
   | App Android (UI, Room) | Instalar o debug e executar o cenário no aparelho, com `adb` para instalar, abrir e capturar tela | Aparelho **de teste** conectado por `adb` (`./gradlew :app:installDebug`; no A26, `adb install --no-streaming`). Não há emulador instalado nesta máquina |
-  | Backend (`backend/`) | Chamadas HTTP aos endpoints, conferindo status, corpo e o que foi persistido | PostgreSQL local descartável, em container, apontado pelas variáveis `SPRING_DATASOURCE_*` descritas em `backend/README.md`, e o jar de `./gradlew -p backend bootJar`. O repositório não tem compose para esse banco: registre no campo Ambiente os comandos usados |
+  | Backend (`backend/`) | Chamadas HTTP aos endpoints, conferindo status, corpo e o que foi persistido | Ver "Backend local" abaixo |
   | Lab (`labs/backend/`) | Chamadas HTTP ou execução do fluxo do lab | `./gradlew -p labs/backend bootRun`, conforme `labs/backend/README.md` |
   | Fluxo entre camadas | Ponta a ponta: ação no app, chamada ao backend e resultado nos dois lados. Só quando a etapa aprovada já integrar app e backend | App no aparelho de teste apontando para o backend local |
+
+- **Backend local:** o repositório não tem compose para o banco do `backend/`. Suba um PostgreSQL descartável (a mesma versão dos testes), gere o jar e aponte as variáveis padrão do Spring descritas em `backend/README.md`; as migrações rodam ao subir. Ao terminar, `docker stop dengo-qa-db` apaga o banco, porque ele roda com `--rm`:
+
+  ```bash
+  docker run -d --rm --name dengo-qa-db -p 5434:5432 \
+    -e POSTGRES_DB=dengo -e POSTGRES_USER=dengo -e POSTGRES_PASSWORD=dengo postgres:17
+  ./gradlew -p backend bootJar
+  SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5434/dengo \
+  SPRING_DATASOURCE_USERNAME=dengo SPRING_DATASOURCE_PASSWORD=dengo \
+    java -jar backend/build/libs/dengo-backend-0.1.0.jar
+  ```
+
+  Para obter um código de pareamento de teste, use os comandos administrativos de `backend/README.md` com as mesmas variáveis.
 
 - **Dados e ambiente:** só dados sintéticos, em ambiente local. Nunca dados reais do casal. O debug usa o mesmo `applicationId` do app em uso, então instalar por cima mexe no Room existente: o QA no aparelho só roda num aparelho ou perfil de usuário de teste, sem os dados reais. Sem aparelho de teste, Docker ou acesso, o cenário fica **não testado**, com o motivo.
 - **Não substitui a revisão no Samsung:** em mudança de UI, Vinícius continua revisando no aparelho antes do merge. QA verde, como teste verde, não é aprovação humana.
@@ -76,8 +91,8 @@ Roda depois do handoff, **no mesmo commit que o Codex revisa**, e pode correr em
   ```
 
   Estado é **passou**, **falhou** ou **não testado**. "Não testado" sempre leva o motivo. Evidência, quando houver: screenshot, resposta HTTP, trecho de log filtrado (nunca o logcat completo). Antes de colar ou anexar no PR, remova códigos de pareamento, tokens, credenciais e qualquer conteúdo pessoal ou afetivo; as evidências devem mostrar só dados sintéticos.
-- **Falha:** cenário que falhou conta como **bloqueante** e volta para o implementador. Depois da correção, o AGY repete os cenários afetados **no novo commit**, junto com a rodada seguinte do Codex. Vale o mesmo limite de 2 rodadas; se ainda houver falha, Vinícius decide.
-- **Antes do merge:** o último resumo do QA lista todos os cenários e o commit em que cada um foi validado. Os cenários repetidos usam o mesmo commit da última revisão do Codex. Um cenário validado num commit anterior só vale se a correção não tocou a superfície dele.
+- **Falha:** cenário que falhou conta como **bloqueante** e volta para o implementador. Depois da correção, o AGY repete os cenários afetados **no novo commit**, junto com a rodada seguinte do Codex. Vale o mesmo limite de 5 rodadas; se ainda houver falha, Vinícius decide.
+- **Antes do merge:** o último resumo do QA lista todos os cenários e o commit em que cada um foi validado. Os cenários repetidos usam o mesmo commit da última revisão do Codex. Um cenário validado num commit anterior só vale se a correção não tocou a superfície dele. O HEAD do PR no momento do merge tem que ser esse commit; um commit posterior reabre a revisão e o QA dos cenários afetados.
 
 ### 5. Aprovar
 - Só Vinícius faz merge. O `gh` usa a conta dele e o GitHub não permite aprovar o próprio PR, então **o merge é a aprovação**.
