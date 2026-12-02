@@ -57,12 +57,12 @@ Roda depois do handoff, **no mesmo commit que o Codex revisa**, e pode correr em
 
   | Superfície | Como validar | Ambiente |
   |---|---|---|
-  | App Android (UI, Room) | Instalar o debug e executar o cenário no aparelho, com `adb` para instalar, abrir e capturar tela | Aparelho conectado por `adb` (`./gradlew :app:installDebug`; no A26, `adb install --no-streaming`). Não há emulador instalado nesta máquina |
-  | Backend (`backend/`) | Chamadas HTTP aos endpoints, conferindo status, corpo e o que foi persistido | Local, com dados sintéticos, conforme `backend/README.md` (Docker em execução) |
+  | App Android (UI, Room) | Instalar o debug e executar o cenário no aparelho, com `adb` para instalar, abrir e capturar tela | Aparelho **de teste** conectado por `adb` (`./gradlew :app:installDebug`; no A26, `adb install --no-streaming`). Não há emulador instalado nesta máquina |
+  | Backend (`backend/`) | Chamadas HTTP aos endpoints, conferindo status, corpo e o que foi persistido | PostgreSQL local descartável, em container, apontado pelas variáveis `SPRING_DATASOURCE_*` descritas em `backend/README.md`, e o jar de `./gradlew -p backend bootJar`. O repositório não tem compose para esse banco: registre no campo Ambiente os comandos usados |
   | Lab (`labs/backend/`) | Chamadas HTTP ou execução do fluxo do lab | `./gradlew -p labs/backend bootRun`, conforme `labs/backend/README.md` |
-  | Fluxo entre camadas | Ponta a ponta: ação no app, chamada ao backend e resultado nos dois lados | App no aparelho apontando para o backend local |
+  | Fluxo entre camadas | Ponta a ponta: ação no app, chamada ao backend e resultado nos dois lados. Só quando a etapa aprovada já integrar app e backend | App no aparelho de teste apontando para o backend local |
 
-- **Dados e ambiente:** só dados de teste, em ambiente local. Nunca dados reais do casal. Sem aparelho conectado, Docker ou acesso, o cenário fica **não testado**, com o motivo.
+- **Dados e ambiente:** só dados sintéticos, em ambiente local. Nunca dados reais do casal. O debug usa o mesmo `applicationId` do app em uso, então instalar por cima mexe no Room existente: o QA no aparelho só roda num aparelho ou perfil de usuário de teste, sem os dados reais. Sem aparelho de teste, Docker ou acesso, o cenário fica **não testado**, com o motivo.
 - **Não substitui a revisão no Samsung:** em mudança de UI, Vinícius continua revisando no aparelho antes do merge. QA verde, como teste verde, não é aprovação humana.
 - **Resultado:** o AGY devolve um resumo pronto para colar no PR, e quem disparou cola como comentário:
 
@@ -75,8 +75,9 @@ Roda depois do handoff, **no mesmo commit que o Codex revisa**, e pode correr em
   |---|---|---|---|---|
   ```
 
-  Estado é **passou**, **falhou** ou **não testado**. "Não testado" sempre leva o motivo. Evidência, quando houver: screenshot, resposta HTTP, trecho de log filtrado (nunca o logcat completo).
-- **Falha:** cenário que falhou conta como **bloqueante** e volta para o implementador. Depois da correção, o AGY repete os cenários afetados **no novo commit**, junto com a rodada seguinte do Codex. Vale o mesmo limite de 2 rodadas.
+  Estado é **passou**, **falhou** ou **não testado**. "Não testado" sempre leva o motivo. Evidência, quando houver: screenshot, resposta HTTP, trecho de log filtrado (nunca o logcat completo). Antes de colar ou anexar no PR, remova códigos de pareamento, tokens, credenciais e qualquer conteúdo pessoal ou afetivo; as evidências devem mostrar só dados sintéticos.
+- **Falha:** cenário que falhou conta como **bloqueante** e volta para o implementador. Depois da correção, o AGY repete os cenários afetados **no novo commit**, junto com a rodada seguinte do Codex. Vale o mesmo limite de 2 rodadas; se ainda houver falha, Vinícius decide.
+- **Antes do merge:** o último resumo do QA lista todos os cenários e o commit em que cada um foi validado. Os cenários repetidos usam o mesmo commit da última revisão do Codex. Um cenário validado num commit anterior só vale se a correção não tocou a superfície dele.
 
 ### 5. Aprovar
 - Só Vinícius faz merge. O `gh` usa a conta dele e o GitHub não permite aprovar o próprio PR, então **o merge é a aprovação**.
@@ -88,7 +89,7 @@ Roda depois do handoff, **no mesmo commit que o Codex revisa**, e pode correr em
 - Ele para num ponto limpo, faz commit WIP na branch e escreve o handoff.
 - O **AGY assume a implementação** a partir do handoff e do `git diff`, com as mesmas regras do implementador: branch própria, checagens, `docs/STATUS.md` e handoff no PR.
 - O **Codex continua revisando** normalmente, em modo somente leitura.
-- O AGY não faz o QA de aceite do próprio trabalho. PRs desse período recebem o label `sem-qa-independente`; quando o Claude Code voltar, executa os cenários de aceite no formato da etapa 4b. Nada desse período vai para a `main` antes disso.
+- O AGY não faz o QA de aceite do próprio trabalho. PRs desse período recebem o label `sem-qa-independente`; quando o Claude Code voltar, executa os cenários de aceite no formato da etapa 4b e cola o resumo no PR. Ele remove o label quando todos os cenários tiverem passado ou estiverem não testados com motivo aceito por Vinícius. Nada desse período vai para a `main` antes disso.
 - Confira que não há `ANTHROPIC_API_KEY` no ambiente, para não trocar a cobrança da assinatura pela da API.
 
 ## Isolamento
