@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.viniciusrio.dengo.R
 import com.viniciusrio.dengo.ui.ReadNotice
 import com.viniciusrio.dengo.ui.SubmissionState
+import com.viniciusrio.dengo.ui.withoutConnection
 import com.viniciusrio.dengo.ui.components.ReadNoticeMessage
 import com.viniciusrio.dengo.model.CareRequest
 import com.viniciusrio.dengo.model.CareRequestStatus
@@ -551,7 +552,10 @@ private fun OtherRequestDialog(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (submission is SubmissionState.Reverted) Text(stringResource(R.string.publish_reverted), color = MaterialTheme.colorScheme.error)
+                if (submission is SubmissionState.Reverted) Text(
+                    stringResource(if (submission.withoutConnection) R.string.request_other_no_connection else R.string.publish_reverted),
+                    color = MaterialTheme.colorScheme.error,
+                )
                 if (submission is SubmissionState.Uncertain) Text(stringResource(R.string.publish_uncertain), color = MaterialTheme.colorScheme.error)
             }
         },

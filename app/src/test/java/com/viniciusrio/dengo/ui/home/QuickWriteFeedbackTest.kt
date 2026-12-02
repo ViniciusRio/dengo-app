@@ -11,6 +11,8 @@ import com.viniciusrio.dengo.model.MoodOption
 import com.viniciusrio.dengo.model.PartnerId
 import com.viniciusrio.dengo.ui.ScreenReadState
 import com.viniciusrio.dengo.ui.SubmissionState
+import com.viniciusrio.dengo.ui.withoutConnection
+import com.viniciusrio.dengo.data.sync.RevertReason
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -138,5 +140,20 @@ class QuickWriteFeedbackTest {
         assertTrue(vinicius.quickSubmission.value is SubmissionState.Uncertain)
         assertTrue((vinicius.quickSubmission.value as SubmissionState.Uncertain).cause is CancellationException)
         assertEquals(1, repository.calls)
+    }
+
+    @Test fun aWriteWithoutConnectionIsReportedAsNotSentAndIsNotRepeated() = runTest {
+        val repository = Repository()
+        val home = HomeViewModel(repository)
+
+        home.setMood(MoodOption.HAPPY)
+        advanceUntilIdle()
+        repository.result.complete(WriteResult.Reverted(RevertReason.NO_CONNECTION))
+        advanceUntilIdle()
+
+        val feedback = home.quickSubmission.value
+        assertTrue(feedback is SubmissionState.Reverted && feedback.withoutConnection)
+        assertEquals(1, repository.calls)
+        assertTrue(SubmissionState.Reverted("PERSONAL_SPACE_ACTIVE").withoutConnection.not())
     }
 }

@@ -28,6 +28,9 @@ object RevertReason {
     const val MURAL_NOT_SYNCED = "MURAL_NOT_SYNCED_YET"
 }
 
+/** O servidor não respondeu à sincronização; a cópia mostrada pode estar desatualizada. */
+class SyncUnavailableException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
 enum class DiscardResult {
     /** Nada foi nem será confirmado com aquela chave. */
     DISCARDED,
@@ -64,6 +67,9 @@ class RemoteCoupleRepository(
 
     @Volatile private var revoked = false
 
+    // A última sincronização falhou: a cópia continua visível, marcada como possivelmente desatualizada.
+    @Volatile private var staleCause: Throwable? = null
+
     init {
         scope.launch {
             publishCopy()
@@ -78,9 +84,20 @@ class RemoteCoupleRepository(
         }
     }
 
-    /** Baixa todas as páginas desde o cursor. Devolve `false` se não alcançou o servidor. */
+    /**
+     * Baixa todas as páginas desde o cursor. Devolve `false` se não alcançou o servidor; nesse caso a
+     * cópia aparece como [RepositoryReadState.ReadError] até a próxima sincronização completa.
+     */
     suspend fun sync(): Boolean = reads.withLock {
         if (revoked) return@withLock false
+        try {
+            pull().also { reached -> if (reached) staleCause = null }
+        } finally {
+            publishCopy()
+        }
+    }
+
+    private suspend fun pull(): Boolean {
         try {
             var after = store.read().revision
             while (true) {
@@ -88,11 +105,14 @@ class RemoteCoupleRepository(
                     is ApiOutcome.Success -> outcome.value
                     ApiOutcome.Revoked -> {
                         revoke()
-                        return@withLock false
+                        return false
                     }
-                    else -> return@withLock false
+                    ApiOutcome.NoConnection -> return unreachable(SyncUnavailableException("sem conexão"))
+                    is ApiOutcome.Unknown -> return unreachable(SyncUnavailableException("sincronização incerta", outcome.cause))
+                    is ApiOutcome.Refused -> return unreachable(SyncUnavailableException("sincronização recusada: ${outcome.code}"))
                 }
-                if (!store.apply(page) { !revoked }) return@withLock false
+                // Só deixa de aplicar após revogação, que já limpou a cópia.
+                if (!store.apply(page) { !revoked }) return false
                 after = page.revision
                 if (!page.hasMore) break
                 publishCopy()
@@ -101,14 +121,17 @@ class RemoteCoupleRepository(
                 copy.pending.filter { it.confirmedRevision != null && it.confirmedRevision <= copy.revision }
                     .forEach { store.deletePending(it.key) }
             }
-            true
+            return true
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            false
-        } finally {
-            publishCopy()
+        } catch (failure: Exception) {
+            return unreachable(failure)
         }
+    }
+
+    private fun unreachable(cause: Throwable): Boolean {
+        staleCause = cause
+        return false
     }
 
     override suspend fun createRequest(type: CareRequestType, message: String?): WriteResult<CareRequest> =
@@ -211,7 +234,8 @@ class RemoteCoupleRepository(
         if (revoked) return
         try {
             val copy = store.read()
-            mutableState.value = RepositoryReadState.Ready(copy.state)
+            mutableState.value = staleCause?.let { RepositoryReadState.ReadError(it, copy.state) }
+                ?: RepositoryReadState.Ready(copy.state)
             mutableUncertain.value = copy.pending.filter { it.confirmedRevision == null }
         } catch (cancelled: CancellationException) {
             throw cancelled

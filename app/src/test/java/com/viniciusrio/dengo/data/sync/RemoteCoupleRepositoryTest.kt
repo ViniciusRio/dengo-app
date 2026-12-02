@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -51,10 +52,29 @@ class RemoteCoupleRepositoryTest {
         server.close()
     }
 
+    /** A cópia visível, esteja ela atualizada ou marcada como possivelmente desatualizada. */
     private fun RemoteCoupleRepository.awaitState(predicate: (CoupleState) -> Boolean): CoupleState = runBlocking {
-        withTimeout(5_000) {
-            (state.first { it is RepositoryReadState.Ready && predicate(it.value) } as RepositoryReadState.Ready).value
-        }
+        withTimeout(5_000) { state.mapNotNull { it.visibleCopy() }.first(predicate) }
+    }
+
+    private fun RepositoryReadState.visibleCopy(): CoupleState? = when (this) {
+        is RepositoryReadState.Ready -> value
+        is RepositoryReadState.ReadError -> lastKnownState
+        RepositoryReadState.Loading -> null
+    }
+
+    private fun RemoteCoupleRepository.awaitRead(predicate: (RepositoryReadState) -> Boolean): RepositoryReadState = runBlocking {
+        withTimeout(5_000) { state.first(predicate) }
+    }
+
+    /** Uma sessão anterior já baixou a revisão 1; o servidor volta ao comportamento padrão depois. */
+    private suspend fun seedCopy() {
+        server.syncPage = { after -> if (after < 1) page(1, requests = request(5), history = event(9, "REQUEST_CREATED", "LIDIANNE", requestId = 5)) else page(1) }
+        val earlier = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        assertTrue(RemoteCoupleRepository(HttpCoupleApi(server.baseUrl, "token-sintetico"), store, earlier).sync())
+        earlier.cancel()
+        server.syncPage = { after -> page(after) }
+        server.requests.clear()
     }
 
     @Test fun `a confirmed request is sent with a key and the token and reaches the copy`() = runBlocking {
@@ -302,5 +322,50 @@ class RemoteCoupleRepositoryTest {
         assertEquals(1, state.requests.size)
         assertNoEventWithoutItsRequest(state)
         assertEquals(1L, syncReads().last())
+    }
+
+    @Test fun `opening without internet shows the last copy marked as possibly stale`() = runBlocking {
+        seedCopy()
+        val repository = repository(baseUrl = unreachableUrl())
+
+        val read = repository.awaitRead { it is RepositoryReadState.ReadError }
+        read as RepositoryReadState.ReadError
+        assertEquals(5L, read.lastKnownState!!.requests.single().id)
+        assertEquals(1, read.lastKnownState!!.history.size)
+        assertEquals(1L, store.read().revision)
+    }
+
+    @Test fun `a write without connection keeps the stale mark and is not resent when the connection returns`() = runBlocking {
+        seedCopy()
+        val repository = repository(baseUrl = unreachableUrl())
+        repository.awaitRead { it is RepositoryReadState.ReadError }
+
+        assertEquals(WriteResult.Reverted(RevertReason.NO_CONNECTION), repository.setMood(com.viniciusrio.dengo.model.MoodOption.TIRED))
+
+        assertTrue(repository.state.value is RepositoryReadState.ReadError)
+        assertTrue(pendingKeys().isEmpty())
+        assertTrue(repository.uncertainOperations.value.isEmpty())
+    }
+
+    @Test fun `a server error while syncing marks the copy as possibly stale`() = runBlocking {
+        seedCopy()
+        server.respond("GET /v1/sync", 503, "")
+        val repository = repository()
+
+        val read = repository.awaitRead { it is RepositoryReadState.ReadError } as RepositoryReadState.ReadError
+        assertEquals(1, read.lastKnownState!!.requests.size)
+    }
+
+    @Test fun `when the connection returns the copy is updated and the stale mark disappears`() = runBlocking {
+        seedCopy()
+        server.respond("GET /v1/sync", 503, "")
+        server.syncPage = { after -> if (after < 2) page(2, requests = request(5, status = "ACCEPTED", revision = 2)) else page(2) }
+        val repository = repository()
+        repository.awaitRead { it is RepositoryReadState.ReadError }
+
+        assertTrue(repository.sync())
+
+        val read = repository.awaitRead { it is RepositoryReadState.Ready } as RepositoryReadState.Ready
+        assertEquals(CareRequestStatus.ACCEPTED, read.value.requests.single().status)
     }
 }

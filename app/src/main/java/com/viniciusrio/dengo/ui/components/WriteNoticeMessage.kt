@@ -13,13 +13,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.viniciusrio.dengo.R
 import com.viniciusrio.dengo.ui.SubmissionState
+import com.viniciusrio.dengo.ui.withoutConnection
 import com.viniciusrio.dengo.ui.theme.AppSpacing
 
 @Composable
 fun WriteNoticeMessage(submission: SubmissionState, modifier: Modifier = Modifier) {
     val message = when (submission) {
         SubmissionState.Sending -> R.string.quick_write_sending
-        is SubmissionState.Reverted -> R.string.quick_write_reverted
+        is SubmissionState.Reverted -> if (submission.withoutConnection) R.string.write_no_connection else R.string.quick_write_reverted
         is SubmissionState.Uncertain -> R.string.quick_write_uncertain
         else -> return
     }

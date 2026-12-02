@@ -2,6 +2,7 @@ package com.viniciusrio.dengo.ui
 
 import com.viniciusrio.dengo.data.RepositoryReadState
 import com.viniciusrio.dengo.data.WriteResult
+import com.viniciusrio.dengo.data.sync.RevertReason
 import com.viniciusrio.dengo.model.CoupleState
 import kotlinx.coroutines.CancellationException
 
@@ -34,6 +35,9 @@ sealed interface SubmissionState {
     data class Reverted(val reason: String) : SubmissionState
     data class Uncertain(val cause: Throwable) : SubmissionState
 }
+
+/** A ação não saiu do aparelho por falta de conexão: nada foi enviado nem será reenviado sozinho. */
+val SubmissionState.Reverted.withoutConnection: Boolean get() = reason == RevertReason.NO_CONNECTION
 
 fun WriteResult<*>.toSubmissionState(): SubmissionState = when (this) {
     is WriteResult.Confirmed -> SubmissionState.Confirmed
