@@ -27,5 +27,10 @@ jobs:
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Backend (Testcontainers usa o Docker do runner)
         run: ./gradlew --no-daemon -p backend test
-      - name: Lab
-        run: ./gradlew --no-daemon -p labs/backend test
+      - name: Lab (inclui a integração com RabbitMQ no broker do compose)
+        run: |
+          docker compose -f labs/backend/compose.yaml up -d --wait
+          ./gradlew --no-daemon -p labs/backend test rabbitIntegrationTest
+      - name: Derrubar o broker
+        if: always()
+        run: docker compose -f labs/backend/compose.yaml down

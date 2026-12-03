@@ -19,7 +19,7 @@ O ADR-024 deixou o CI de fora por exigir Android SDK no runner. Os runners `ubun
 - **Revisão do Codex** sempre por `.claude/scripts/codex-review.sh`, somente leitura, até 5 rodadas.
 - **Subagentes:** `spec-reviewer` (revisor provisório somente leitura quando o Codex não estiver disponível; o PR fica com `sem-revisao-cruzada`) e `finder` (busca com Haiku).
 - **Skills:** `.claude/skills/<nome>` vira link simbólico para `.agents/skills/<nome>`, a cópia que Codex e AGY leem.
-- **CI:** `.github/workflows/ci.yml` roda no PR os testes unitários, lint e builds do app, e os testes do `backend/` e do `labs/backend/`. O check `ci` entra no ruleset `protect-main`.
+- **CI:** `.github/workflows/ci.yml` roda no PR os testes unitários, lint e builds do app, e os testes do `backend/` e do `labs/backend/`, inclusive `rabbitIntegrationTest` contra o broker do `compose.yaml`. O check `ci` entra no ruleset `protect-main`.
 
 ## Alternativas e limites
 
