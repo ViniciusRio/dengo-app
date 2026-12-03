@@ -29,7 +29,7 @@ Se falhar, procure o erro (`grep -n "FAILED\|error:"`) antes de abrir o relatór
 
 ## Fluxo
 
-Claude Code implementa, Codex revisa somente leitura, Vinícius aprova e faz o merge. O quadro do Kanzo só mostra o andamento; não é fonte de verdade. Detalhes: [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md).
+Claude Code implementa, Codex revisa somente leitura (até 5 rodadas), AGY faz o QA de aceite com o app rodando, Vinícius aprova e faz o merge. No modo reserva, o AGY implementa e o Codex segue revisando. O quadro do Kanzo só mostra o andamento; não é fonte de verdade. Detalhes: [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md).
 
 ## Correções recorrentes
 
