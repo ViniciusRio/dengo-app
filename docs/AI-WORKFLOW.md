@@ -247,7 +247,7 @@ A cada alguns ciclos, verifique:
 - **Dados:** nunca dados reais do casal. O debug usa o mesmo `applicationId` do app em uso, então instalar por cima mexe no Room existente: o QA no aparelho só roda num aparelho ou perfil de usuário de teste. Antes de colar evidência no PR, remova também códigos de pareamento e qualquer conteúdo pessoal ou afetivo.
 
 ### Aprovação
-- O ruleset é o `protect-main`: `gh api repos/ViniciusRio/dengo-app/rules/branches/main` deve listar `pull_request`, `non_fast_forward`, `deletion` e `required_status_checks` (`ci`). `branches/main/protection` responde 404 porque não enxerga rulesets.
+- O ruleset é o `protect-main`: `gh api repos/ViniciusRio/dengo-app/rules/branches/main` deve listar `pull_request`, `non_fast_forward`, `deletion` e `required_status_checks` (`ci` e `secrets`). `branches/main/protection` responde 404 porque não enxerga rulesets.
 - **O merge não prova aprovação no aparelho.** Em mudança de UI, a revisão no Samsung acontece antes do merge.
 
 ### Arquivos
